@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Огород · Учёт торговых — демо Telegram-бота</title>
+  <style>
+    :root {
+      --tg-header: #517da2;
+      --tg-bg: #d9e6d5;
+      --tg-bg-accent: #c8dcc2;
+      --tg-bot-bubble: #ffffff;
+      --tg-user-bubble: #effdde;
+      --tg-inline-bg: rgba(255, 255, 255, 0.88);
+      --tg-inline-hover: #eef4fa;
+      --tg-text: #1c2733;
+      --tg-muted: #708499;
+      --tg-accent: #3390ec;
+      --tg-green: #2e8b57;
+      --tg-border: #dce3ea;
+      --tg-kbd-bg: #f1f3f5;
+      --tg-kbd-btn: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #1f2933;
+      color: var(--tg-text);
+      overflow: hidden;
+    }
+
+    .app-shell {
+      height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .phone-frame {
+      width: 100%;
+      max-width: 440px;
+      height: 100dvh;
+      max-height: 880px;
+      display: flex;
+      flex-direction: column;
+      background: var(--tg-bg);
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    @media (min-width: 520px) {
+      .phone-frame {
+        height: min(92dvh, 840px);
+        border-radius: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+    }
+
+    /* Header */
+    .tg-header {
+      background: var(--tg-header);
+      color: #fff;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      flex-shrink: 0;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+      z-index: 5;
+    }
+
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2fb344, #1b7a3d);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      color: #fff;
+      flex-shrink: 0;
+      letter-spacing: -0.5px;
+    }
+
+    .header-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .header-title {
+      font-size: 15.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+
+    .header-sub {
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.82);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-btn {
+      background: rgba(255, 255, 255, 0.16);
+      border: none;
+      color: #fff;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .header-btn:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Chat area */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background-color: var(--tg-bg);
+      background-image:
+        radial-gradient(rgba(81, 125, 162, 0.08) 1.5px, transparent 1.5px),
+        radial-gradient(rgba(46, 139, 87, 0.08) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
+      background-position: 0 0, 14px 14px;
+      scroll-behavior: smooth;
+    }
+
+    .date-pill {
+      align-self: center;
+      background: rgba(45, 70, 56, 0.28);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 11px;
+      border-radius: 12px;
+      margin: 2px 0 6px;
+    }
+
+    .msg-wrap {
+      display: flex;
+      flex-direction: column;
+      max-width: 90%;
+      animation: fadeIn 0.16s ease-out;
+    }
+
+    .msg-wrap.bot {
+      align-self: flex-start;
+    }
+
+    .msg-wrap.user {
+      align-self: flex-end;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .bubble {
+      padding: 8px 11px 6px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.42;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.09);
+      position: relative;
+    }
+
+    .msg-wrap.bot .bubble {
+      background: var(--tg-bot-bubble);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-wrap.user .bubble {
+      background: var(--tg-user-bubble);
+      border-bottom-right-radius: 4px;
+    }
+
+    .bubble code {
+      background: #edf3f8;
+      color: #1d4e89;
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+
+    .bubble .copy-box {
+      display: block;
+      margin-top: 6px;
+      padding: 8px 10px;
+      background: #f4f7fa;
+      border-left: 3px solid var(--tg-accent);
+      border-radius: 6px;
+      font-size: 13.5px;
+      color: #1c2733;
+      user-select: all;
+    }
+
+    .msg-time {
+      display: block;
+      text-align: right;
+      font-size: 11px;
+      color: var(--tg-muted);
+      margin-top: 3px;
+    }
+
+    .msg-wrap.user .msg-time {
+      color: #4f9a5d;
+    }
+
+    /* Inline keyboard */
+    .inline-kbd {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 5px;
+      width: 100%;
+    }
+
+    .inline-row {
+      display: flex;
+      gap: 4px;
+    }
+
+    .inline-btn {
+      flex: 1;
+      background: var(--tg-inline-bg);
+      border: 1px solid rgba(81, 125, 162, 0.16);
+      color: #20639b;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 9px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.25;
+      transition: background 0.12s, transform 0.08s;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .inline-btn:hover {
+      background: var(--tg-inline-hover);
+    }
+
+    .inline-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* Input bar */
+    .input-bar {
+      background: #ffffff;
+      border-top: 1px solid var(--tg-border);
+      padding: 7px 8px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .kbd-toggle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: #f1f4f8;
+      color: #517da2;
+      font-size: 17px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .input-bar input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #dfe5ec;
+      border-radius: 20px;
+      padding: 8px 13px;
+      font-size: 14.5px;
+      outline: none;
+      background: #f8fafc;
+      color: var(--tg-text);
+    }
+
+    .input-bar input:focus {
+      border-color: var(--tg-accent);
+      background: #fff;
+    }
+
+    .send-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background: var(--tg-accent);
+      color: #fff;
+      font-size: 17px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .send-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Reply keyboard */
+    .reply-kbd {
+      background: var(--tg-kbd-bg);
+      border-top: 1px solid var(--tg-border);
+      padding: 7px 7px calc(7px + env(safe-area-inset-bottom, 0px));
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .reply-kbd.hidden {
+      display: none;
+    }
+
+    .reply-btn {
+      background: var(--tg-kbd-btn);
+      border: 1px solid #dde2e8;
+      border-radius: 9px;
+      padding: 9px 6px;
+      font-size: 12.8px;
+      font-weight: 500;
+      color: var(--tg-text);
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
+    }
+
+    .reply-btn:hover {
+      background: #eef4fa;
+    }
+
+    .reply-btn:active {
+      transform: scale(0.98);
+    }
+
+    .toast {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(28, 39, 51, 0.9);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 18px;
+      font-size: 12.5px;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="phone-frame">
+      <header class="tg-header">
+        <div class="avatar">О</div>
+        <div class="header-info">
+          <div class="header-title">Огород · Учёт торговых</div>
+          <div class="header-sub">бот · демо для Дербента</div>
+        </div>
+        <button class="header-btn" id="resetTopBtn" type="button" title="Сбросить демо">🔄 Сброс</button>
+      </header>
+
+      <div class="toast" id="toast">Скопировано</div>
+
+      <main class="chat-area" id="chatArea"></main>
+
+      <form class="input-bar" id="inputForm" autocomplete="off">
+        <button class="kbd-toggle" id="kbdToggleBtn" type="button" title="Показать/скрыть меню">⌨️</button>
+        <input type="text" id="msgInput" placeholder="Напиши сумму или название..." />
+        <button class="send-btn" type="submit" aria-label="Отправить">➤</button>
+      </form>
+
+      <div class="reply-kbd" id="replyKbd">
+        <button class="reply-btn" type="button" data-cmd="📋 Долги на сегодня">📋 Долги на сегодня</button>
+        <button class="reply-btn" type="button" data-cmd="💵 План по кассе">💵 План по кассе</button>
+        <button class="reply-btn" type="button" data-cmd="➕ Записать приход">➕ Записать приход</button>
+        <button class="reply-btn" type="button" data-cmd="👥 Все торговые">👥 Все торговые</button>
+        <button class="reply-btn" type="button" data-cmd="📜 История выплат">📜 История выплат</button>
+        <button class="reply-btn" type="button" data-cmd="🌅 Утренний отчёт">🌅 Утренний отчёт</button>
+        <button class="reply-btn" type="button" data-cmd="📊 Выгрузить в Excel">📊 Выгрузить в Excel</button>
+        <button class="reply-btn" type="button" data-cmd="🔄 Сбросить демо">🔄 Сбросить демо</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== Вспомогательные функции дат и форматирования ======
+    function formatDateOffset(offsetDays) {
+      const now = new Date();
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function diffDays(dateStr) {
+      const todayStr = formatDateOffset(0);
+      const [y1, m1, d1] = dateStr.split('-').map(Number);
+      const [y2, m2, d2] = todayStr.split('-').map(Number);
+      return Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / 86400000);
+    }
+
+    function formatMoney(n) {
+      return `${Math.round(n).toLocaleString('ru-RU')} ₽`;
+    }
+
+    function formatDateRu(dateStr) {
+      const [y, m, d] = dateStr.split('-');
+      return `${d}.${m}.${y}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function nowTimeStr() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function parseAmount(text) {
+      const cleaned = String(text || '')
+        .replace(/\s+/g, '')
+        .replace(/₽|руб\.?|р\.?/gi, '')
+        .replace(',', '.');
+      const num = Number(cleaned);
+      if (!Number.isFinite(num) || num <= 0) return null;
+      return Math.round(num);
+    }
+
+    function getRemaining(d) {
+      return Math.max(0, Number(d.totalAmount) - Number(d.paidAmount));
+    }
+
+    function statusBadge(d) {
+      const delta = diffDays(d.dueDate);
+      if (delta < 0) return `🔴 просрочено ${Math.abs(delta)} дн.`;
+      if (delta === 0) return '🟡 сегодня';
+      if (delta === 1) return '🟢 завтра';
+      return `🟢 ${formatDateRu(d.dueDate)}`;
+    }
+
+    function methodBadge(d) {
+      return d.canTransfer ? '💳 можно переводом' : '💵 только нал';
+    }
+
+    function priorityBadge(d) {
+      return d.priority === 'urgent' ? '⚡ срочный' : 'обычный';
+    }
+
+    // ====== Демо-данные по Дербенту ======
+    function buildDemoState() {
+      return {
+        storeName: 'Супермаркет «Огород» (Дербент)',
+        nextDebtId: 11,
+        nextPaymentId: 4,
+        debts: [
+          {
+            id: 1, supplierName: 'ТК «ДагДанон»', category: 'Молочка', repName: 'Руслан',
+            phone: '+7 928 000-01-01', totalAmount: 18450, paidAmount: 0,
+            dueDate: formatDateOffset(-2), priority: 'urgent', canTransfer: false,
+            hasPhoto: false, note: 'Накладная №412 (демо)'
+          },
+          {
+            id: 2, supplierName: '«Мясохаус» (Дербент)', category: 'Колбасы и мясо', repName: 'Заур',
+            phone: '+7 928 000-02-02', totalAmount: 24300, paidAmount: 10000,
+            dueDate: formatDateOffset(-1), priority: 'urgent', canTransfer: false,
+            hasPhoto: false, note: 'Частично оплачено 10 000 ₽ (демо)'
+          },
+          {
+            id: 3, supplierName: 'ТК «ДТК»', category: 'Сыры и бакалея', repName: 'Камиль',
+            phone: '+7 928 000-03-03', totalAmount: 15800, paidAmount: 0,
+            dueDate: formatDateOffset(0), priority: 'urgent', canTransfer: true,
+            hasPhoto: false, note: 'Сыры Пятигорск/Ичалки (демо)'
+          },
+          {
+            id: 4, supplierName: '«Баракат» (Дербент)', category: 'Мука, крупы, сахар', repName: 'Магомед',
+            phone: '+7 928 000-04-04', totalAmount: 22700, paidAmount: 0,
+            dueDate: formatDateOffset(0), priority: 'normal', canTransfer: false,
+            hasPhoto: false, note: 'Бакалея опт (демо)'
+          },
+          {
+            id: 5, supplierName: 'ТД «Восход»', category: 'Чай, кофе, сладости', repName: 'Тимур',
+            phone: '+7 928 000-05-05', totalAmount: 19150, paidAmount: 0,
+            dueDate: formatDateOffset(0), priority: 'normal', canTransfer: true,
+            hasPhoto: false, note: 'Снеки и чай (демо)'
+          },
+          {
+            id: 6, supplierName: '«ТЕФИ» (Дербент)', category: 'Вода, соки, напитки', repName: 'Арсен',
+            phone: '+7 928 000-06-06', totalAmount: 16400, paidAmount: 0,
+            dueDate: formatDateOffset(0), priority: 'normal', canTransfer: false,
+            hasPhoto: false, note: 'Напитки и вода (демо)'
+          },
+          {
+            id: 7, supplierName: '«Фаршер» (Дербент)', category: 'Мясо и полуфабрикаты', repName: 'Рамиз',
+            phone: '+7 928 000-07-07', totalAmount: 14850, paidAmount: 0,
+            dueDate: formatDateOffset(1), priority: 'urgent', canTransfer: false,
+            hasPhoto: false, note: 'Полуфабрикаты (демо)'
+          },
+          {
+            id: 8, supplierName: '«РайФрут» (Дербент)', category: 'Фрукты и сухофрукты', repName: 'Эльдар',
+            phone: '+7 928 000-08-08', totalAmount: 11900, paidAmount: 0,
+            dueDate: formatDateOffset(1), priority: 'normal', canTransfer: true,
+            hasPhoto: false, note: 'Сухофрукты и фрукты (демо)'
+          },
+          {
+            id: 9, supplierName: 'ТД «Майдан»', category: 'Сахар и бакалея', repName: 'Ислам',
+            phone: '+7 928 000-09-09', totalAmount: 26400, paidAmount: 0,
+            dueDate: formatDateOffset(2), priority: 'normal', canTransfer: false,
+            hasPhoto: false, note: 'Сахар мешками (демо)'
+          },
+          {
+            id: 10, supplierName: 'ТК «Реал» (Дербент)', category: 'Кондитерка и упаковка', repName: 'Нариман',
+            phone: '+7 928 000-10-10', totalAmount: 9650, paidAmount: 0,
+            dueDate: formatDateOffset(3), priority: 'normal', canTransfer: true,
+            hasPhoto: false, note: 'Пакеты и кондитерка (демо)'
+          },
+        ],
+        payments: [
+          { id: 1, supplierName: '«Мясохаус» (Дербент)', amount: 10000, method: 'cash', date: formatDateOffset(-1), note: 'Частичная оплата из кассы' },
+          { id: 2, supplierName: 'ТД «Восход»', amount: 14000, method: 'transfer', date: formatDateOffset(-2), note: 'Оплачено переводом на карту' },
+          { id: 3, supplierName: 'ТК «ДагДанон»', amount: 16200, method: 'cash', date: formatDateOffset(-3), note: 'Прошлая накладная закрыта полностью' },
+        ],
+      };
+    }
+
+    let state = buildDemoState();
+    let session = null;
+    let lastPlan = null;
+
+    // ====== Логика учёта ======
+    function getActiveDebts() {
+      return state.debts.filter((d) => getRemaining(d) > 0);
+    }
+
+    function sortByUrgency(list) {
+      return [...list].sort((a, b) => {
+        const da = diffDays(a.dueDate);
+        const db = diffDays(b.dueDate);
+        const oa = da < 0 ? 1 : 0;
+        const ob = db < 0 ? 1 : 0;
+        if (oa !== ob) return ob - oa;
+        const pa = a.priority === 'urgent' ? 1 : 0;
+        const pb = b.priority === 'urgent' ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        if (da !== db) return da - db;
+        return getRemaining(b) - getRemaining(a);
+      });
+    }
+
+    function getDueNow() {
+      return sortByUrgency(getActiveDebts().filter((d) => diffDays(d.dueDate) <= 0));
+    }
+
+    function getSummary() {
+      const active = getActiveDebts();
+      let totalDebt = 0, overdueCount = 0, overdueSum = 0, todayCount = 0, todaySum = 0, transferAvailableSum = 0;
+      for (const d of active) {
+        const rem = getRemaining(d);
+        totalDebt += rem;
+        const delta = diffDays(d.dueDate);
+        if (delta < 0) { overdueCount++; overdueSum += rem; }
+        else if (delta === 0) { todayCount++; todaySum += rem; }
+        if (d.canTransfer && delta <= 0) transferAvailableSum += rem;
+      }
+      return {
+        activeCount: active.length, totalDebt,
+        overdueCount, overdueSum, todayCount, todaySum,
+        dueNowCount: overdueCount + todayCount,
+        dueNowSum: overdueSum + todaySum,
+        transferAvailableSum,
+      };
+    }
+
+    function planCash(cashAvailable) {
+      const cash = Math.max(0, Number(cashAvailable) || 0);
+      const dueNow = getDueNow();
+      const transferCandidates = dueNow.filter((d) => d.canTransfer);
+      const cashCandidates = dueNow.filter((d) => !d.canTransfer);
+
+      const payCashFull = [];
+      let payCashPartial = null;
+      const deferred = [];
+      let cashLeft = cash;
+
+      for (const d of cashCandidates) {
+        const rem = getRemaining(d);
+        if (cashLeft >= rem) {
+          payCashFull.push({ debt: d, amount: rem });
+          cashLeft -= rem;
+        } else if (!payCashPartial && cashLeft >= 3000) {
+          payCashPartial = {
+            debt: d,
+            payNow: cashLeft,
+            remainingAfter: rem - cashLeft,
+            suggestedDate: formatDateOffset(1),
+          };
+          cashLeft = 0;
+        } else {
+          deferred.push(d);
+        }
+      }
+
+      const reschedulePlan = deferred.map((debt, i) => ({
+        debt,
+        newDate: formatDateOffset(Math.min(3, Math.floor(i / 2) + 1)),
+      }));
+
+      return {
+        cashInput: cash,
+        cashLeft,
+        payCashFull,
+        payCashPartial,
+        transferCandidates,
+        reschedulePlan,
+        totalDueCount: dueNow.length,
+      };
+    }
+
+    function recordPayment(debtId, amount, method) {
+      const debt = state.debts.find((d) => d.id === Number(debtId));
+      if (!debt) return null;
+      const rem = getRemaining(debt);
+      const pay = Math.min(Number(amount), rem);
+      if (pay <= 0) return null;
+      debt.paidAmount += pay;
+      const payment = {
+        id: state.nextPaymentId++,
+        supplierName: debt.supplierName,
+        amount: pay,
+        method,
+        date: formatDateOffset(0),
+        note: getRemaining(debt) === 0 ? 'Закрыто полностью' : 'Частичная оплата',
+      };
+      state.payments.unshift(payment);
+      return { debt, payment, remaining: getRemaining(debt) };
+    }
+
+    function downloadExcelCsv() {
+      const lines = ['Статус;Дата;Поставщик;Торговый;Категория;Всего;Оплачено;Остаток;Способ;Приоритет'];
+      for (const d of state.debts) {
+        const rem = getRemaining(d);
+        lines.push([
+          rem === 0 ? 'Закрыт' : 'Долг',
+          formatDateRu(d.dueDate),
+          d.supplierName,
+          d.repName,
+          d.category,
+          d.totalAmount,
+          d.paidAmount,
+          rem,
+          d.canTransfer ? 'Нал / Перевод' : 'Только нал',
+          d.priority === 'urgent' ? 'Срочный' : 'Обычный',
+        ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'));
+      }
+      const csv = '\uFEFF' + lines.join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ogorod_dolgi_${formatDateOffset(0)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ====== UI чата ======
+    const chatArea = document.getElementById('chatArea');
+    const msgInput = document.getElementById('msgInput');
+    const inputForm = document.getElementById('inputForm');
+    const replyKbd = document.getElementById('replyKbd');
+    const toastEl = document.getElementById('toast');
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 1800);
+    }
+
+    function scrollBottom() {
+      requestAnimationFrame(() => {
+        chatArea.scrollTop = chatArea.scrollHeight;
+      });
+    }
+
+    function addUserMsg(text) {
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-wrap user';
+      wrap.innerHTML = `<div class="bubble">${escapeHtml(text)}<span class="msg-time">${nowTimeStr()} ✓✓</span></div>`;
+      chatArea.appendChild(wrap);
+      scrollBottom();
+    }
+
+    function addBotMsg(html, inlineRows = []) {
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-wrap bot';
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.innerHTML = `${html}<span class="msg-time">${nowTimeStr()}</span>`;
+      wrap.appendChild(bubble);
+
+      if (inlineRows.length > 0) {
+        const kbd = document.createElement('div');
+        kbd.className = 'inline-kbd';
+        for (const row of inlineRows) {
+          const rowEl = document.createElement('div');
+          rowEl.className = 'inline-row';
+          for (const btn of row) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'inline-btn';
+            b.textContent = btn.text;
+            b.addEventListener('click', () => handleCallback(btn.data));
+            rowEl.appendChild(b);
+          }
+          kbd.appendChild(rowEl);
+        }
+        wrap.appendChild(kbd);
+      }
+
+      chatArea.appendChild(wrap);
+      scrollBottom();
+    }
+
+    // ====== Экраны бота ======
+    function showWelcome() {
+      const s = getSummary();
+      addBotMsg(
+        `👋 <b>Учёт торговых — ${escapeHtml(state.storeName)}</b><br>` +
+        `<i>Интерактивное демо с тестовыми суммами по поставщикам Дербента</i><br><br>` +
+        `📊 <b>Сейчас по магазину:</b><br>` +
+        `• Активных долгов: <b>${s.activeCount}</b> на <b>${formatMoney(s.totalDebt)}</b><br>` +
+        `• Просрочено: <b>${s.overdueCount}</b> на <b>${formatMoney(s.overdueSum)}</b><br>` +
+        `• К оплате сегодня: <b>${s.todayCount}</b> на <b>${formatMoney(s.todaySum)}</b><br><br>` +
+        `💡 Нажми <b>«💵 План по кассе»</b> внизу — выбери сумму наличных, и бот сам разложит очередь оплат.`,
+        [
+          [{ text: '💵 Попробовать план по кассе (40 000 ₽)', data: 'cash_quick:40000' }],
+          [{ text: '📋 Открыть долги на сегодня', data: 'back_today' }],
+        ]
+      );
+    }
+
+    function showDueToday() {
+      const list = getDueNow();
+      if (!list.length) {
+        addBotMsg('✅ <b>На сегодня долгов нет!</b> Все срочные оплаты закрыты или перенесены.');
+        return;
+      }
+      const total = list.reduce((s, d) => s + getRemaining(d), 0);
+      const lines = [
+        `📋 <b>Ждут оплату сегодня и просроченные (${list.length} шт.)</b>`,
+        `Итого к выдаче: <b>${formatMoney(total)}</b><br>`,
+      ];
+      const rows = [];
+      for (const d of list) {
+        const rem = getRemaining(d);
+        lines.push(
+          `• <b>${escapeHtml(d.supplierName)}</b> (${escapeHtml(d.repName || d.category)})<br>` +
+          `&nbsp;&nbsp;Сумма: <b>${formatMoney(rem)}</b> | ${statusBadge(d)} | ${methodBadge(d)}`
+        );
+        rows.push([{ text: `${d.priority === 'urgent' ? '⚡ ' : ''}${d.supplierName} — ${formatMoney(rem)}`, data: `debt:${d.id}` }]);
+      }
+      rows.push([{ text: '💵 Распределить по кассе', data: 'open_cash_plan' }]);
+      addBotMsg(lines.join('<br>'), rows);
+    }
+
+    function showAllSuppliers() {
+      const list = sortByUrgency(getActiveDebts());
+      if (!list.length) {
+        addBotMsg('🎉 Все долги закрыты!');
+        return;
+      }
+      const total = list.reduce((s, d) => s + getRemaining(d), 0);
+      const rows = list.map((d) => [{
+        text: `${diffDays(d.dueDate) < 0 ? '🔴' : diffDays(d.dueDate) === 0 ? '🟡' : '🟢'} ${d.supplierName} — ${formatMoney(getRemaining(d))}`,
+        data: `debt:${d.id}`,
+      }]);
+      addBotMsg(
+        `👥 <b>Все активные торговые (${list.length})</b><br>` +
+        `Общий долг: <b>${formatMoney(total)}</b><br><br>` +
+        `Нажми на любого поставщика, чтобы оплатить, внести часть или перенести дату:`,
+        rows
+      );
+    }
+
+    function showDebtCard(id) {
+      const d = state.debts.find((x) => x.id === Number(id));
+      if (!d) return;
+      const rem = getRemaining(d);
+      const paidLine = d.paidAmount > 0 ? `Уже оплачено: ${formatMoney(d.paidAmount)} из ${formatMoney(d.totalAmount)}<br>` : '';
+      const html =
+        `🧾 <b>${escapeHtml(d.supplierName)}</b><br>` +
+        `Категория: ${escapeHtml(d.category)}<br>` +
+        (d.repName ? `Торговый: ${escapeHtml(d.repName)} (${escapeHtml(d.phone)})<br>` : '') +
+        `Статус: ${statusBadge(d)}<br>` +
+        `Приоритет: ${priorityBadge(d)} | ${methodBadge(d)}<br>` +
+        paidLine +
+        `<b>Остаток долга: ${formatMoney(rem)}</b>` +
+        (d.note ? `<br>Комментарий: <i>${escapeHtml(d.note)}</i>` : '') +
+        (d.hasPhoto ? '<br>📎 Прикреплено фото накладной' : '');
+
+      const rows = [];
+      if (rem > 0) {
+        rows.push([{ text: `✅ Оплатить полностью (${formatMoney(rem)})`, data: `payfull:${d.id}:cash` }]);
+        if (d.canTransfer) {
+          rows.push([{ text: '💳 Закрыть переводом с карты', data: `payfull:${d.id}:transfer` }]);
+        }
+        rows.push([
+          { text: '✂️ Оплатить часть', data: `paypart:${d.id}` },
+          { text: '📅 Перенести дату', data: `resched_menu:${d.id}` },
+        ]);
+        rows.push([{ text: '✉️ Текст торговому о дате', data: `msg_rep:${d.id}` }]);
+      }
+      rows.push([{ text: '⬅️ К списку на сегодня', data: 'back_today' }]);
+      addBotMsg(html, rows);
+    }
+
+    function startCashPlanner() {
+      session = { mode: 'cash_plan', step: 'amount', data: {} };
+      addBotMsg(
+        `💵 <b>План оплат по кассе</b><br><br>` +
+        `Сколько наличных сейчас есть в кассе на выдачу торговым?<br>` +
+        `Введи сумму внизу (например <code>35000</code>) или нажми быстрый вариант:`,
+        [[
+          { text: '25 000 ₽', data: 'cash_quick:25000' },
+          { text: '40 000 ₽', data: 'cash_quick:40000' },
+          { text: '60 000 ₽', data: 'cash_quick:60000' },
+        ]]
+      );
+    }
+
+    function showCashPlanResult(cashAmount) {
+      const plan = planCash(cashAmount);
+      lastPlan = plan;
+      session = null;
+
+      const lines = [`💵 <b>План оплат на сегодня (в кассе: ${formatMoney(plan.cashInput)})</b><br>`];
+
+      if (!plan.totalDueCount) {
+        lines.push('✅ На сегодня срочных и просроченных долгов нет.');
+        addBotMsg(lines.join('<br>'));
+        return;
+      }
+
+      if (plan.payCashFull.length) {
+        lines.push('<b>1. Выдать сегодня наличкой (в первую очередь):</b>');
+        for (const item of plan.payCashFull) {
+          lines.push(`✅ ${escapeHtml(item.debt.supplierName)} (${escapeHtml(item.debt.repName)}) — <b>${formatMoney(item.amount)}</b> (${statusBadge(item.debt)})`);
+        }
+        lines.push('');
+      } else {
+        lines.push('⚠️ На полную оплату наличкой сегодня не хватает ни на одного из первых в очереди.<br>');
+      }
+
+      if (plan.payCashPartial) {
+        const p = plan.payCashPartial;
+        lines.push('<b>2. Остаток налички можно отдать частично (чтобы торговый видел движение):</b>');
+        lines.push(`✂️ ${escapeHtml(p.debt.supplierName)} — отдать <b>${formatMoney(p.payNow)}</b>, остаток ${formatMoney(p.remainingAfter)} на ${formatDateRu(p.suggestedDate)}<br>`);
+      }
+
+      if (plan.transferCandidates.length) {
+        const trSum = plan.transferCandidates.reduce((s, d) => s + getRemaining(d), 0);
+        lines.push(`<b>💳 Можно закрыть переводом с карты (не тратя наличку — ${formatMoney(trSum)}):</b>`);
+        for (const d of plan.transferCandidates) {
+          lines.push(`• ${escapeHtml(d.supplierName)} (${escapeHtml(d.repName)}) — <b>${formatMoney(getRemaining(d))}</b>`);
+        }
+        lines.push('');
+      }
+
+      if (plan.reschedulePlan.length) {
+        lines.push('<b>📅 Спокойно переносим (равномерно, не всех на завтра):</b>');
+        for (const item of plan.reschedulePlan) {
+          lines.push(`• ${escapeHtml(item.debt.supplierName)} (${formatMoney(getRemaining(item.debt))}) → <b>${formatDateRu(item.newDate)}</b>`);
+        }
+        lines.push('');
+      }
+
+      lines.push(`Останется наличных в кассе: <b>${formatMoney(plan.cashLeft)}</b>`);
+
+      const rows = [];
+      if (plan.reschedulePlan.length) {
+        rows.push([{ text: '✅ Применить переносы дат автоматически', data: 'apply_resched_plan' }]);
+      }
+      rows.push([
+        { text: '💵 Другая сумма', data: 'open_cash_plan' },
+        { text: '📋 Открыть долги', data: 'back_today' },
+      ]);
+      addBotMsg(lines.join('<br>'), rows);
+    }
+
+    function startAddDebt() {
+      session = { mode: 'add_debt', step: 'supplier', data: {} };
+      const existing = [...new Set(state.debts.map((d) => d.supplierName))].slice(0, 6);
+      const rows = [];
+      for (let i = 0; i < existing.length; i += 2) {
+        const r = [{ text: existing[i], data: `add_sup:${i}` }];
+        if (existing[i + 1]) r.push({ text: existing[i + 1], data: `add_sup:${i + 1}` });
+        rows.push(r);
+      }
+      addBotMsg(
+        `➕ <b>Новая запись прихода (10 секунд)</b><br><br>` +
+        `Выбери поставщика из списка или напиши название нового в поле внизу:`,
+        rows
+      );
+    }
+
+    function showHistory() {
+      const items = state.payments.slice(0, 12);
+      if (!items.length) {
+        addBotMsg('История выплат пока пустая.');
+        return;
+      }
+      const lines = ['📜 <b>Последние выплаты торговым:</b><br>'];
+      for (const p of items) {
+        const icon = p.method === 'transfer' ? '💳' : '💵';
+        lines.push(
+          `${icon} <b>${formatDateRu(p.date)}</b> — ${escapeHtml(p.supplierName)}<br>` +
+          `&nbsp;&nbsp;<b>${formatMoney(p.amount)}</b> (${p.method === 'transfer' ? 'перевод' : 'наличные'})${p.note ? ` · <i>${escapeHtml(p.note)}</i>` : ''}`
+        );
+      }
+      addBotMsg(lines.join('<br>'));
+    }
+
+    function showMorningReport() {
+      const s = getSummary();
+      const due = getDueNow();
+      const lines = [
+        `🌅 <b>Утренний отчёт — ${formatDateRu(formatDateOffset(0))}</b>`,
+        `<i>Такое сообщение приходит владельцу каждое утро в 09:00</i><br>`,
+        `• Ждут оплату сегодня и просрочено: <b>${s.dueNowCount} торг.</b> на <b>${formatMoney(s.dueNowSum)}</b>`,
+        `• Из них можно закрыть переводом: <b>${formatMoney(s.transferAvailableSum)}</b>`,
+        `• Всего по всем поставщикам: <b>${formatMoney(s.totalDebt)}</b><br>`,
+      ];
+      if (due.length) {
+        lines.push('<b>В очереди первыми:</b>');
+        for (const d of due.slice(0, 5)) {
+          lines.push(`• ${escapeHtml(d.supplierName)} — <b>${formatMoney(getRemaining(d))}</b> (${statusBadge(d)}, ${methodBadge(d)})`);
+        }
+      } else {
+        lines.push('✅ На сегодня срочных оплат нет.');
+      }
+      addBotMsg(lines.join('<br>'), [[{ text: '💵 Ввести наличку в кассе', data: 'open_cash_plan' }]]);
+    }
+
+    function resetDemo(clearChat = false) {
+      state = buildDemoState();
+      session = null;
+      lastPlan = null;
+      if (clearChat) {
+        chatArea.innerHTML = `<div class="date-pill">Сегодня</div>`;
+        showWelcome();
+      } else {
+        addBotMsg('🔄 <b>Демо-данные обновлены!</b><br>Все 10 торговых по Дербенту снова в исходном состоянии.');
+      }
+    }
+
+    // ====== Обработка ввода и кнопок ======
+    function handleUserText(rawText) {
+      const text = rawText.trim();
+      if (!text) return;
+      addUserMsg(text);
+
+      if (text === '/start') { session = null; showWelcome(); return; }
+      if (text === '📋 Долги на сегодня') { session = null; showDueToday(); return; }
+      if (text === '💵 План по кассе') { session = null; startCashPlanner(); return; }
+      if (text === '➕ Записать приход') { session = null; startAddDebt(); return; }
+      if (text === '👥 Все торговые') { session = null; showAllSuppliers(); return; }
+      if (text === '📜 История выплат') { session = null; showHistory(); return; }
+      if (text === '🌅 Утренний отчёт') { session = null; showMorningReport(); return; }
+      if (text === '📊 Выгрузить в Excel') {
+        session = null;
+        downloadExcelCsv();
+        addBotMsg('📊 <b>Таблица скачана!</b> Файл <code>ogorod_dolgi.csv</code> открывается прямо в Excel.');
+        return;
+      }
+      if (text === '🔄 Сбросить демо') { resetDemo(false); return; }
+
+      if (session) {
+        if (session.mode === 'cash_plan' && session.step === 'amount') {
+          const amount = parseAmount(text);
+          if (!amount) { addBotMsg('Напиши сумму числом, например <code>40000</code>.'); return; }
+          showCashPlanResult(amount);
+          return;
+        }
+        if (session.mode === 'pay_partial' && session.step === 'amount') {
+          const amount = parseAmount(text);
+          if (!amount) { addBotMsg('Напиши сумму оплаты числом, например <code>5000</code>.'); return; }
+          session.data.amount = amount;
+          session.step = 'method';
+          addBotMsg(
+            `Записать частичную оплату <b>${formatMoney(amount)}</b> — как оплатили?`,
+            [[
+              { text: '💵 Наличными', data: 'paypart_confirm:cash' },
+              { text: '💳 Переводом', data: 'paypart_confirm:transfer' },
+            ]]
+          );
+          return;
+        }
+        if (session.mode === 'add_debt') {
+          if (session.step === 'supplier') {
+            session.data.supplierName = text;
+            session.step = 'amount';
+            addBotMsg(`Поставщик: <b>${escapeHtml(text)}</b>.<br>Введи сумму накладной в рублях (например <code>14500</code>):`);
+            return;
+          }
+          if (session.step === 'amount') {
+            const amount = parseAmount(text);
+            if (!amount) { addBotMsg('Напиши сумму числом, например <code>14500</code>.'); return; }
+            session.data.amount = amount;
+            session.step = 'due';
+            addBotMsg('Когда нужно оплатить?', [
+              [{ text: 'Сегодня', data: 'add_due:0' }, { text: 'Завтра', data: 'add_due:1' }],
+              [{ text: 'Через 3 дня', data: 'add_due:3' }, { text: 'Через 7 дней', data: 'add_due:7' }],
+            ]);
+            return;
+          }
+        }
+      }
+
+      addBotMsg('Выбери нужный раздел кнопками меню внизу 👇');
+    }
+
+    function handleCallback(data) {
+      if (data === 'back_today') { showDueToday(); return; }
+      if (data === 'open_cash_plan') { startCashPlanner(); return; }
+
+      if (data.startsWith('cash_quick:')) {
+        const amt = Number(data.split(':')[1]);
+        addUserMsg(formatMoney(amt));
+        showCashPlanResult(amt);
+        return;
+      }
+
+      if (data === 'apply_resched_plan') {
+        if (!lastPlan || !lastPlan.reschedulePlan.length) {
+          addBotMsg('Переносы уже применены.');
+          return;
+        }
+        const lines = ['✅ <b>Переносы применены!</b> Новые даты оплат:<br>'];
+        for (const item of lastPlan.reschedulePlan) {
+          const d = state.debts.find((x) => x.id === item.debt.id);
+          if (d) d.dueDate = item.newDate;
+          lines.push(`• ${escapeHtml(item.debt.supplierName)} → <b>${formatDateRu(item.newDate)}</b>`);
+        }
+        lastPlan = null;
+        addBotMsg(lines.join('<br>'));
+        return;
+      }
+
+      if (data.startsWith('debt:')) {
+        showDebtCard(Number(data.split(':')[1]));
+        return;
+      }
+
+      if (data.startsWith('payfull:')) {
+        const [, idStr, method] = data.split(':');
+        const debt = state.debts.find((x) => x.id === Number(idStr));
+        if (!debt) return;
+        const rem = getRemaining(debt);
+        if (rem <= 0) { addBotMsg('Этот долг уже закрыт.'); return; }
+        recordPayment(debt.id, rem, method);
+        addBotMsg(
+          `✅ <b>Оплата записана!</b><br><br>` +
+          `Поставщик: <b>${escapeHtml(debt.supplierName)}</b><br>` +
+          `Сумма: <b>${formatMoney(rem)}</b> (${method === 'transfer' ? 'перевод' : 'наличные'})<br>` +
+          `Долг полностью закрыт и добавлен в историю.`,
+          [[{ text: '📋 Вернуться к долгам', data: 'back_today' }]]
+        );
+        return;
+      }
+
+      if (data.startsWith('paypart:')) {
+        const id = Number(data.split(':')[1]);
+        const debt = state.debts.find((x) => x.id === id);
+        if (!debt) return;
+        session = { mode: 'pay_partial', step: 'amount', data: { debtId: id } };
+        addBotMsg(
+          `✂️ <b>Частичная оплата — ${escapeHtml(debt.supplierName)}</b><br>` +
+          `Сейчас остаток: <b>${formatMoney(getRemaining(debt))}</b>.<br>` +
+          `Напиши сумму внизу (например <code>5000</code>):`
+        );
+        msgInput.focus();
+        return;
+      }
+
+      if (data.startsWith('paypart_confirm:')) {
+        const method = data.split(':')[1];
+        if (!session || session.mode !== 'pay_partial') return;
+        const res = recordPayment(session.data.debtId, session.data.amount, method);
+        session = null;
+        if (!res) return;
+        addBotMsg(
+          `✅ <b>Частичная оплата записана!</b><br><br>` +
+          `Поставщик: <b>${escapeHtml(res.debt.supplierName)}</b><br>` +
+          `Выдано: <b>${formatMoney(res.payment.amount)}</b> (${method === 'transfer' ? 'перевод' : 'наличные'})<br>` +
+          `Новый остаток: <b>${formatMoney(res.remaining)}</b>`,
+          [[{ text: '📋 К долгам на сегодня', data: 'back_today' }]]
+        );
+        return;
+      }
+
+      if (data.startsWith('resched_menu:')) {
+        const id = Number(data.split(':')[1]);
+        addBotMsg('📅 <b>На какой день перенести оплату?</b>', [
+          [{ text: `Завтра (${formatDateRu(formatDateOffset(1))})`, data: `resched:${id}:1` }],
+          [{ text: `Послезавтра (${formatDateRu(formatDateOffset(2))})`, data: `resched:${id}:2` }],
+          [{ text: `Через 3 дня (${formatDateRu(formatDateOffset(3))})`, data: `resched:${id}:3` }],
+        ]);
+        return;
+      }
+
+      if (data.startsWith('resched:')) {
+        const [, idStr, offsetStr] = data.split(':');
+        const debt = state.debts.find((x) => x.id === Number(idStr));
+        if (!debt) return;
+        debt.dueDate = formatDateOffset(Number(offsetStr));
+        addBotMsg(
+          `📅 <b>Оплата перенесена!</b><br><br>` +
+          `${escapeHtml(debt.supplierName)} → новая дата: <b>${formatDateRu(debt.dueDate)}</b>.`,
+          [
+            [{ text: '✉️ Показать текст для торгового', data: `msg_rep:${debt.id}` }],
+            [{ text: '📋 К долгам на сегодня', data: 'back_today' }],
+          ]
+        );
+        return;
+      }
+
+      if (data.startsWith('msg_rep:')) {
+        const debt = state.debts.find((x) => x.id === Number(data.split(':')[1]));
+        if (!debt) return;
+        const greeting = debt.repName ? `${debt.repName}, привет!` : 'Привет!';
+        const msgText = `${greeting} Магазин «Огород». По оплате (${formatMoney(getRemaining(debt))}) поставили тебя в график на ${formatDateRu(debt.dueDate)}, деньги будут готовы, чтобы ты зря не заезжал.`;
+        addBotMsg(
+          `✉️ <b>Готовое сообщение торговому:</b><span class="copy-box">${escapeHtml(msgText)}</span>`,
+          [[{ text: '📋 Скопировать текст', data: `copy_text:${encodeURIComponent(msgText)}` }]]
+        );
+        return;
+      }
+
+      if (data.startsWith('copy_text:')) {
+        const txt = decodeURIComponent(data.slice('copy_text:'.length));
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(txt).then(() => showToast('Текст скопирован')).catch(() => showToast('Выдели текст и скопируй'));
+        } else {
+          showToast('Выдели текст и скопируй');
+        }
+        return;
+      }
+
+      if (data.startsWith('add_sup:')) {
+        const existing = [...new Set(state.debts.map((d) => d.supplierName))].slice(0, 6);
+        const name = existing[Number(data.split(':')[1])];
+        if (!name) return;
+        session = { mode: 'add_debt', step: 'amount', data: { supplierName: name } };
+        addUserMsg(name);
+        addBotMsg(`Поставщик: <b>${escapeHtml(name)}</b>.<br>Введи сумму накладной в рублях (например <code>14500</code>):`);
+        msgInput.focus();
+        return;
+      }
+
+      if (data.startsWith('add_due:')) {
+        if (!session || session.mode !== 'add_debt') return;
+        session.data.dueDate = formatDateOffset(Number(data.split(':')[1]));
+        session.step = 'options';
+        addBotMsg('Как этот торговый принимает оплату и насколько он срочный?', [
+          [{ text: '⚡ Срочный · только нал', data: 'add_opt:urgent:0' }],
+          [{ text: '⚡ Срочный · можно переводом', data: 'add_opt:urgent:1' }],
+          [{ text: 'Обычный · только нал', data: 'add_opt:normal:0' }],
+          [{ text: 'Обычный · можно переводом', data: 'add_opt:normal:1' }],
+        ]);
+        return;
+      }
+
+      if (data.startsWith('add_opt:')) {
+        if (!session || session.mode !== 'add_debt') return;
+        const [, priority, canTr] = data.split(':');
+        session.data.priority = priority;
+        session.data.canTransfer = canTr === '1';
+        addBotMsg('📸 Прикрепить фото накладной?', [[
+          { text: '📸 Прикрепить (тест)', data: 'add_save:1' },
+          { text: '✅ Без фото', data: 'add_save:0' },
+        ]]);
+        return;
+      }
+
+      if (data.startsWith('add_save:')) {
+        if (!session || session.mode !== 'add_debt') return;
+        const hasPhoto = data.split(':')[1] === '1';
+        const debt = {
+          id: state.nextDebtId++,
+          supplierName: session.data.supplierName,
+          category: 'Продукты',
+          repName: '',
+          phone: '',
+          totalAmount: session.data.amount,
+          paidAmount: 0,
+          dueDate: session.data.dueDate,
+          priority: session.data.priority,
+          canTransfer: session.data.canTransfer,
+          hasPhoto,
+          note: hasPhoto ? 'С фото накладной' : 'Добавлено через бота',
+        };
+        state.debts.push(debt);
+        session = null;
+        addBotMsg(
+          `✅ <b>Приход записан!</b><br><br>` +
+          `• Поставщик: <b>${escapeHtml(debt.supplierName)}</b><br>` +
+          `• Сумма: <b>${formatMoney(debt.totalAmount)}</b><br>` +
+          `• Оплата до: <b>${formatDateRu(debt.dueDate)}</b><br>` +
+          `• ${priorityBadge(debt)} | ${methodBadge(debt)}` +
+          (hasPhoto ? '<br>• 📎 Фото накладной сохранено' : ''),
+          [[{ text: '📋 Открыть долги на сегодня', data: 'back_today' }]]
+        );
+      }
+    }
+
+    // ====== События ======
+    inputForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = msgInput.value;
+      msgInput.value = '';
+      handleUserText(val);
+    });
+
+    replyKbd.querySelectorAll('.reply-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handleUserText(btn.dataset.cmd));
+    });
+
+    document.getElementById('kbdToggleBtn').addEventListener('click', () => {
+      replyKbd.classList.toggle('hidden');
+    });
+
+    document.getElementById('resetTopBtn').addEventListener('click', () => {
+      resetDemo(true);
+      showToast('Демо сброшено');
+    });
+
+    // Первый запуск
+    resetDemo(true);
+  </script>
+</body>
+</html>
