@@ -13,7 +13,7 @@ const MAIN_MENU = {
     [{ text: '📋 Долги на сегодня' }, { text: '💵 План по кассе' }],
     [{ text: '➕ Записать приход' }, { text: '👥 Все торговые' }],
     [{ text: '📜 История выплат' }, { text: '🌅 Утренний отчёт' }],
-    [{ text: '📊 Выгрузить в Excel' }, { text: '🔄 Сбросить демо' }],
+    [{ text: '📊 Excel (выгрузка/загрузка)' }, { text: '🔄 Сбросить демо' }],
   ],
   resize_keyboard: true,
 };
@@ -77,8 +77,16 @@ class OgorodBotHandler {
     const chatId = msg.chat.id;
     const text = (msg.text || '').trim();
     const photo = msg.photo || null;
+    const document = msg.document || null;
 
     this.store.addSubscriber(chatId);
+
+    // Если прислали CSV-файл из Excel — сразу импортируем
+    if (document && String(document.file_name || '').toLowerCase().endsWith('.csv')) {
+      this.clearSession(chatId);
+      await this.handleCsvUpload(chatId, document);
+      return;
+    }
 
     // Команды и кнопки главного меню сбрасывают текущий ввод
     if (text === '/start' || text === '/help' || text === '🏠 Меню') {
@@ -116,9 +124,9 @@ class OgorodBotHandler {
       await this.sendMorningReport(chatId);
       return;
     }
-    if (text === '📊 Выгрузить в Excel' || text === '/export') {
+    if (text === '📊 Выгрузить в Excel' || text === '📊 Excel (выгрузка/загрузка)' || text === '/export') {
       this.clearSession(chatId);
-      await this.sendCsvExport(chatId);
+      await this.sendExcelMenu(chatId);
       return;
     }
     if (text === '🔄 Сбросить демо' || text === '/reset') {
@@ -240,6 +248,7 @@ class OgorodBotHandler {
         ? `Уже оплачено: ${formatMoney(d.paidAmount)} из ${formatMoney(d.totalAmount)}\n`
         : '';
 
+    const photos = this.store.getDebtPhotos(d.id);
     const text =
       `🧾 <b>${escapeHtml(d.supplierName)}</b>\n` +
       `Категория: ${escapeHtml(d.category)}\n` +
@@ -249,7 +258,7 @@ class OgorodBotHandler {
       paidLine +
       `<b>Остаток долга: ${formatMoney(rem)}</b>\n` +
       (d.note ? `Комментарий: <i>${escapeHtml(d.note)}</i>\n` : '') +
-      (d.invoicePhotoId ? '📎 Прикреплено фото накладной\n' : '');
+      (photos.length > 0 ? `📎 Прикреплено фото: <b>${photos.length} шт.</b> (накладная/подпись)\n` : '');
 
     const inline_keyboard = [];
     if (rem > 0) {
@@ -267,6 +276,11 @@ class OgorodBotHandler {
       ]);
       inline_keyboard.push([
         { text: '✉️ Текст торговому о дате', callback_data: `msg_rep:${d.id}` },
+      ]);
+    }
+    if (photos.length > 0) {
+      inline_keyboard.push([
+        { text: `🖼 Посмотреть фото (${photos.length})`, callback_data: `show_photos:${d.id}` },
       ]);
     }
     inline_keyboard.push([{ text: '⬅️ К списку на сегодня', callback_data: 'back_today' }]);
@@ -406,9 +420,10 @@ class OgorodBotHandler {
     const lines = ['📜 <b>Последние выплаты торговым:</b>\n'];
     for (const p of items) {
       const icon = p.method === 'transfer' ? '💳' : '💵';
+      const sigMark = p.signaturePhotoId ? ' 📸 подпись' : '';
       lines.push(
         `${icon} <b>${formatDateRu(p.date)}</b> — ${escapeHtml(p.supplierName)}\n` +
-          `   <b>${formatMoney(p.amount)}</b> (${p.method === 'transfer' ? 'перевод' : 'наличные'})${p.note ? ` · <i>${escapeHtml(p.note)}</i>` : ''}`
+          `   <b>${formatMoney(p.amount)}</b> (${p.method === 'transfer' ? 'перевод' : 'наличные'})${sigMark}${p.note ? ` · <i>${escapeHtml(p.note)}</i>` : ''}`
       );
     }
 
@@ -450,6 +465,45 @@ class OgorodBotHandler {
     });
   }
 
+  async sendExcelMenu(chatId) {
+    await this.api.sendMessage(
+      chatId,
+      '📊 <b>Работа с Excel</b>\n\n' +
+        '• Нажми <b>«Выгрузить таблицу»</b>, чтобы скачать все долги и историю выплат.\n' +
+        '• Или просто отправь сюда <b>.csv</b> файл из вашего Excel — бот сам подтянет поставщиков и суммы.',
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '📤 Выгрузить таблицу в Excel', callback_data: 'excel_export' }],
+            [{ text: '📥 Инструкция по загрузке из Excel', callback_data: 'excel_import_help' }],
+          ],
+        },
+      }
+    );
+  }
+
+  async handleCsvUpload(chatId, document) {
+    try {
+      const fileInfo = await this.api.getFile(document.file_id);
+      const csvText = await this.api.downloadFileText(fileInfo.file_path);
+      const res = this.store.importCsv(csvText, this.getNow());
+      await this.api.sendMessage(
+        chatId,
+        `✅ <b>Таблица загружена!</b>\n\n` +
+          `• Добавлено записей: <b>${res.added}</b>\n` +
+          (res.skipped > 0 ? `• Пропущено строк: ${res.skipped}\n` : '') +
+          `\nТеперь можно сразу нажать <b>«💵 План по кассе»</b> или <b>«📋 Долги на сегодня»</b>.`,
+        { reply_markup: MAIN_MENU }
+      );
+    } catch (err) {
+      await this.api.sendMessage(
+        chatId,
+        `Не получилось прочитать файл (${escapeHtml(err.message)}). Сохрани таблицу в Excel как CSV (разделитель — точка с запятой) и отправь снова.`,
+        { reply_markup: MAIN_MENU }
+      );
+    }
+  }
+
   async sendCsvExport(chatId) {
     const csv = this.store.exportCsv();
     const today = formatDateOffset(0, this.getNow());
@@ -470,6 +524,27 @@ class OgorodBotHandler {
         return;
       }
       await this.showCashPlanResult(chatId, amount);
+      return;
+    }
+
+    if (session.mode === 'attach_signature' && session.step === 'photo') {
+      if (!photo || photo.length === 0) {
+        await this.api.sendMessage(
+          chatId,
+          'Отправь фото подписанного листка/чека или нажми «Пропустить» ниже.'
+        );
+        return;
+      }
+      const fileId = photo[photo.length - 1].file_id;
+      const payment = this.store.attachSignaturePhoto(session.data.paymentId, fileId);
+      this.clearSession(chatId);
+      await this.api.sendMessage(
+        chatId,
+        `📸 <b>Фото подписи сохранено!</b>\n` +
+          `Прикреплено к выплате <b>${escapeHtml(payment.supplierName)}</b> (${formatMoney(payment.amount)}).\n` +
+          `Теперь в любой момент можно открыть карточку долга и посмотреть подпись.`,
+        { reply_markup: MAIN_MENU }
+      );
       return;
     }
 
@@ -612,6 +687,55 @@ class OgorodBotHandler {
       return;
     }
 
+    if (data === 'excel_export') {
+      await this.sendCsvExport(chatId);
+      return;
+    }
+
+    if (data === 'excel_import_help') {
+      await this.api.sendMessage(
+        chatId,
+        '📥 <b>Как загрузить долги из вашего Excel:</b>\n\n' +
+          '1. В Excel сделай колонки: <code>Поставщик | Сумма | Дата | Торговый | Способ</code> (или просто выгрузи шаблон кнопкой выше).\n' +
+          '2. Нажми «Сохранить как» → <b>CSV UTF-8 (разделители — запятые или точка с запятой)</b>.\n' +
+          '3. Просто отправь этот файл сюда в чат — бот сам добавит все строки.',
+        { reply_markup: MAIN_MENU }
+      );
+      return;
+    }
+
+    if (data.startsWith('show_photos:')) {
+      const id = Number(data.split(':')[1]);
+      const photos = this.store.getDebtPhotos(id);
+      if (photos.length === 0) {
+        await this.api.sendMessage(chatId, 'Фотографий пока нет.');
+        return;
+      }
+      for (const p of photos) {
+        await this.api.sendPhoto(chatId, p.fileId, `📎 ${escapeHtml(p.label)}`);
+      }
+      return;
+    }
+
+    if (data.startsWith('attach_sig:')) {
+      const paymentId = Number(data.split(':')[1]);
+      this.setSession(chatId, {
+        mode: 'attach_signature',
+        step: 'photo',
+        data: { paymentId },
+      });
+      await this.api.sendMessage(
+        chatId,
+        '📸 Отправь сюда <b>фото листа/накладной с подписью торгового</b> — оно сохранится для страховки:',
+        {
+          reply_markup: {
+            inline_keyboard: [[{ text: 'Пропустить', callback_data: 'back_today' }]],
+          },
+        }
+      );
+      return;
+    }
+
     if (data.startsWith('payfull:')) {
       const [, idStr, method] = data.split(':');
       const debt = this.store.getDebtById(Number(idStr));
@@ -621,7 +745,7 @@ class OgorodBotHandler {
         await this.api.sendMessage(chatId, 'Этот долг уже закрыт.');
         return;
       }
-      this.store.recordPayment({
+      const res = this.store.recordPayment({
         debtId: debt.id,
         amount: rem,
         method,
@@ -636,7 +760,10 @@ class OgorodBotHandler {
           `Долг полностью закрыт и добавлен в историю.`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: '📋 Вернуться к долгам', callback_data: 'back_today' }]],
+            inline_keyboard: [
+              [{ text: '📸 Прикрепить фото подписи торгового', callback_data: `attach_sig:${res.payment.id}` }],
+              [{ text: '📋 Вернуться к долгам', callback_data: 'back_today' }],
+            ],
           },
         }
       );
@@ -681,7 +808,10 @@ class OgorodBotHandler {
           `Новый остаток: <b>${formatMoney(res.remaining)}</b>`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: '📋 К долгам на сегодня', callback_data: 'back_today' }]],
+            inline_keyboard: [
+              [{ text: '📸 Прикрепить фото подписи торгового', callback_data: `attach_sig:${res.payment.id}` }],
+              [{ text: '📋 К долгам на сегодня', callback_data: 'back_today' }],
+            ],
           },
         }
       );

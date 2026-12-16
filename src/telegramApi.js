@@ -48,6 +48,27 @@ class TelegramApi {
     });
   }
 
+  async sendPhoto(chatId, photoId, caption = '') {
+    return this.call('sendPhoto', {
+      chat_id: chatId,
+      photo: photoId,
+      caption,
+      parse_mode: 'HTML',
+    });
+  }
+
+  async getFile(fileId) {
+    return this.call('getFile', { file_id: fileId });
+  }
+
+  async downloadFileText(filePath) {
+    const res = await fetch(`https://api.telegram.org/file/bot${this.token}/${filePath}`);
+    if (!res.ok) {
+      throw new Error(`Ошибка загрузки файла: ${res.statusText}`);
+    }
+    return res.text();
+  }
+
   async sendDocument(chatId, filename, contentBuffer, caption = '') {
     const form = new FormData();
     form.append('chat_id', String(chatId));

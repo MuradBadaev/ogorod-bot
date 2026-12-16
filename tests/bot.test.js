@@ -15,15 +15,17 @@ function makeTempStore() {
   return { store, dir, fixedNow };
 }
 
-function makeMockApi() {
+function makeMockApi(mockFiles = {}) {
   const sent = [];
   const edited = [];
   const docs = [];
+  const photos = [];
   const callbacks = [];
   return {
     sent,
     edited,
     docs,
+    photos,
     callbacks,
     async sendMessage(chatId, text, extra = {}) {
       sent.push({ chatId, text, extra });
@@ -35,6 +37,16 @@ function makeMockApi() {
     },
     async answerCallbackQuery(id, text = '') {
       callbacks.push({ id, text });
+    },
+    async sendPhoto(chatId, photoId, caption = '') {
+      photos.push({ chatId, photoId, caption });
+      return { message_id: sent.length + photos.length };
+    },
+    async getFile(fileId) {
+      return { file_path: fileId };
+    },
+    async downloadFileText(filePath) {
+      return mockFiles[filePath] || '';
     },
     async sendDocument(chatId, filename, buffer, caption = '') {
       docs.push({ chatId, filename, content: buffer.toString('utf8'), caption });
@@ -157,16 +169,82 @@ test('Сценарии бота: /start, план по кассе, приход,
     assert.ok(api.sent.at(-1).text.includes('ИП Хлеб Дербент'));
     assert.ok(api.sent.at(-1).text.includes('Фото накладной сохранено'));
 
-    // Выгрузка в Excel
-    await handler.handleUpdate({ message: { chat: { id: chatId }, text: '📊 Выгрузить в Excel' } });
+    // Выгрузка в Excel через меню Excel
+    await handler.handleUpdate({ message: { chat: { id: chatId }, text: '📊 Excel (выгрузка/загрузка)' } });
+    await handler.handleUpdate({
+      callback_query: {
+        id: 'cb_exp',
+        data: 'excel_export',
+        message: { chat: { id: chatId }, message_id: 4 },
+      },
+    });
     assert.equal(api.docs.length, 1);
     assert.ok(api.docs[0].filename.endsWith('.csv'));
     assert.ok(api.docs[0].content.startsWith('\uFEFF'));
     assert.ok(api.docs[0].content.includes('ИП Хлеб Дербент'));
 
+    // Оплата + фото подписи торгового + просмотр фото
+    await handler.handleUpdate({
+      callback_query: {
+        id: 'cb_pay',
+        data: 'payfull:1:cash',
+        message: { chat: { id: chatId }, message_id: 5 },
+      },
+    });
+    const lastPaymentId = store.state.payments[0].id;
+    await handler.handleUpdate({
+      callback_query: {
+        id: 'cb_sig',
+        data: `attach_sig:${lastPaymentId}`,
+        message: { chat: { id: chatId }, message_id: 5 },
+      },
+    });
+    await handler.handleUpdate({
+      message: { chat: { id: chatId }, photo: [{ file_id: 'sig_photo_777' }] },
+    });
+    assert.ok(api.sent.at(-1).text.includes('Фото подписи сохранено'));
+    await handler.handleUpdate({
+      callback_query: {
+        id: 'cb_show_ph',
+        data: 'show_photos:1',
+        message: { chat: { id: chatId }, message_id: 6 },
+      },
+    });
+    assert.equal(api.photos.length, 1);
+    assert.equal(api.photos[0].photoId, 'sig_photo_777');
+
     // Сброс демо
     await handler.handleUpdate({ message: { chat: { id: chatId }, text: '🔄 Сбросить демо' } });
     assert.equal(store.state.debts.length, 10);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Импорт долгов из Excel (CSV) прямо в чат бота', async () => {
+  const { store, dir, fixedNow } = makeTempStore();
+  const csvContent =
+    'Поставщик;Сумма;Дата;Торговый;Способ;Приоритет\n' +
+    'ИП Молоко Юг;12500;16.12.2026;Али;Перевод;Срочный\n' +
+    'База Южная;8900;17.12.2026;Мурад;Наличные;Обычный\n';
+  const api = makeMockApi({ csv_file_1: csvContent });
+  const handler = new OgorodBotHandler(store, api, () => fixedNow);
+  const chatId = 555;
+
+  try {
+    await handler.handleUpdate({
+      message: {
+        chat: { id: chatId },
+        document: { file_id: 'csv_file_1', file_name: 'dolgi.csv' },
+      },
+    });
+    assert.ok(api.sent.at(-1).text.includes('Добавлено записей: <b>2</b>'));
+    assert.equal(store.state.debts.length, 12);
+    const added = store.state.debts.find((d) => d.supplierName === 'ИП Молоко Юг');
+    assert.ok(added);
+    assert.equal(added.totalAmount, 12500);
+    assert.equal(added.canTransfer, true);
+    assert.equal(added.priority, 'urgent');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -175,7 +175,7 @@ class Store {
     return debt;
   }
 
-  recordPayment({ debtId, amount, method = 'cash', note = '', baseDate = new Date() }) {
+  recordPayment({ debtId, amount, method = 'cash', note = '', signaturePhotoId = null, baseDate = new Date() }) {
     const debt = this.getDebtById(debtId);
     if (!debt) throw new Error('Долг не найден');
     const rem = getRemaining(debt);
@@ -191,11 +191,115 @@ class Store {
       amount: pay,
       method: method === 'transfer' ? 'transfer' : 'cash',
       date: getTodayStr(baseDate),
+      signaturePhotoId: signaturePhotoId || null,
       note: note || (getRemaining(debt) === 0 ? 'Закрыто полностью' : 'Частичная оплата'),
     };
     this.state.payments.unshift(payment);
     this.save();
     return { debt, payment, remaining: getRemaining(debt) };
+  }
+
+  attachSignaturePhoto(paymentId, photoId) {
+    const payment = this.state.payments.find((p) => p.id === Number(paymentId));
+    if (!payment) return null;
+    payment.signaturePhotoId = photoId;
+    this.save();
+    return payment;
+  }
+
+  getDebtPhotos(debtId) {
+    const debt = this.getDebtById(debtId);
+    if (!debt) return [];
+    const photos = [];
+    if (debt.invoicePhotoId) {
+      photos.push({ type: 'invoice', label: 'Накладная', fileId: debt.invoicePhotoId });
+    }
+    for (const p of this.state.payments) {
+      if (p.debtId === Number(debtId) && p.signaturePhotoId) {
+        photos.push({
+          type: 'signature',
+          label: `Подпись от ${formatDateRu(p.date)} (${formatMoney(p.amount)})`,
+          fileId: p.signaturePhotoId,
+        });
+      }
+    }
+    return photos;
+  }
+
+  importCsv(csvText, baseDate = new Date()) {
+    const clean = String(csvText || '').replace(/^\uFEFF/, '');
+    const rawLines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (rawLines.length === 0) return { added: 0, skipped: 0 };
+
+    const sep = rawLines[0].includes(';') ? ';' : ',';
+    const parseRow = (line) =>
+      line.split(sep).map((cell) => cell.trim().replace(/^"|"$/g, '').replace(/""/g, '"'));
+
+    const firstCells = parseRow(rawLines[0]).map((c) => c.toLowerCase());
+    const hasHeader = firstCells.some((c) =>
+      c.includes('поставщик') || c.includes('сумма') || c.includes('остаток') || c.includes('дата')
+    );
+
+    const colIdx = {
+      supplier: hasHeader ? firstCells.findIndex((c) => c.includes('поставщик')) : 0,
+      amount: hasHeader
+        ? firstCells.findIndex((c) => c.includes('остаток') || c.includes('сумма'))
+        : 1,
+      date: hasHeader ? firstCells.findIndex((c) => c.includes('дата')) : 2,
+      rep: hasHeader ? firstCells.findIndex((c) => c.includes('торгов')) : 3,
+      method: hasHeader ? firstCells.findIndex((c) => c.includes('способ')) : 4,
+      priority: hasHeader ? firstCells.findIndex((c) => c.includes('приоритет')) : 5,
+    };
+
+    if (colIdx.supplier === -1) colIdx.supplier = 0;
+    if (colIdx.amount === -1) colIdx.amount = 1;
+
+    const startIndex = hasHeader ? 1 : 0;
+    let added = 0;
+    let skipped = 0;
+
+    for (let i = startIndex; i < rawLines.length; i++) {
+      const cells = parseRow(rawLines[i]);
+      const firstCell = (cells[0] || '').toLowerCase();
+      if (firstCell.includes('история выплат') || firstCell === 'выплата' || firstCell === 'закрыт') {
+        break;
+      }
+
+      const supplierName = cells[colIdx.supplier] || '';
+      const rawAmount = (cells[colIdx.amount] || '').replace(/\s+/g, '').replace(',', '.');
+      const amount = Math.round(Number(rawAmount));
+      if (!supplierName || !Number.isFinite(amount) || amount <= 0) {
+        skipped += 1;
+        continue;
+      }
+
+      let dueDate = getTodayStr(baseDate);
+      const rawDate = colIdx.date >= 0 ? (cells[colIdx.date] || '') : '';
+      const ruMatch = rawDate.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+      const isoMatch = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (ruMatch) {
+        dueDate = `${ruMatch[3]}-${ruMatch[2]}-${ruMatch[1]}`;
+      } else if (isoMatch) {
+        dueDate = rawDate;
+      }
+
+      const repName = colIdx.rep >= 0 ? (cells[colIdx.rep] || '') : '';
+      const methodRaw = colIdx.method >= 0 ? (cells[colIdx.method] || '').toLowerCase() : '';
+      const prioRaw = colIdx.priority >= 0 ? (cells[colIdx.priority] || '').toLowerCase() : '';
+
+      this.addDebt({
+        supplierName,
+        repName,
+        amount,
+        dueDate,
+        canTransfer: methodRaw.includes('перевод'),
+        priority: prioRaw.includes('сроч') ? 'urgent' : 'normal',
+        note: 'Загружено из Excel (CSV)',
+      });
+      added += 1;
+    }
+
+    return { added, skipped };
   }
 
   rescheduleDebt(debtId, newDate) {
