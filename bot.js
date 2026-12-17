@@ -9,10 +9,15 @@ function loadEnv() {
   if (!fs.existsSync(envPath)) return;
   const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
   for (const raw of lines) {
-    const line = raw.trim();
+    const line = raw.trim().replace(/^\uFEFF/, '');
     if (!line || line.startsWith('#')) continue;
     const eq = line.indexOf('=');
-    if (eq === -1) continue;
+    if (eq === -1) {
+      if (/^\d+:[A-Za-z0-9_-]{20,}$/.test(line) && !process.env.BOT_TOKEN) {
+        process.env.BOT_TOKEN = line;
+      }
+      continue;
+    }
     const key = line.slice(0, eq).trim();
     const val = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
     if (key && !process.env[key]) {

@@ -394,6 +394,30 @@
     .toast.show {
       opacity: 1;
     }
+
+    .photo-card {
+      margin-top: 8px;
+      background: #f8fafc;
+      border: 1px solid #d5e0ea;
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12.5px;
+      color: #2c3e50;
+    }
+
+    .photo-card-head {
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #1f4e79;
+    }
+
+    .sig-line {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed #9cb3c9;
+      font-style: italic;
+      color: #3b556e;
+    }
   </style>
 </head>
 <body>
@@ -425,9 +449,10 @@
         <button class="reply-btn" type="button" data-cmd="👥 Все торговые">👥 Все торговые</button>
         <button class="reply-btn" type="button" data-cmd="📜 История выплат">📜 История выплат</button>
         <button class="reply-btn" type="button" data-cmd="🌅 Утренний отчёт">🌅 Утренний отчёт</button>
-        <button class="reply-btn" type="button" data-cmd="📊 Выгрузить в Excel">📊 Выгрузить в Excel</button>
+        <button class="reply-btn" type="button" data-cmd="📊 Excel (выгрузка/загрузка)">📊 Excel (выгрузка/загрузка)</button>
         <button class="reply-btn" type="button" data-cmd="🔄 Сбросить демо">🔄 Сбросить демо</button>
       </div>
+      <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none" />
     </div>
   </div>
 
@@ -569,9 +594,9 @@
           },
         ],
         payments: [
-          { id: 1, supplierName: '«Мясохаус» (Дербент)', amount: 10000, method: 'cash', date: formatDateOffset(-1), note: 'Частичная оплата из кассы' },
-          { id: 2, supplierName: 'ТД «Восход»', amount: 14000, method: 'transfer', date: formatDateOffset(-2), note: 'Оплачено переводом на карту' },
-          { id: 3, supplierName: 'ТК «ДагДанон»', amount: 16200, method: 'cash', date: formatDateOffset(-3), note: 'Прошлая накладная закрыта полностью' },
+          { id: 1, debtId: 2, supplierName: '«Мясохаус» (Дербент)', repName: 'Заур', amount: 10000, method: 'cash', date: formatDateOffset(-1), hasSignature: true, note: 'Частичная оплата из кассы' },
+          { id: 2, debtId: null, supplierName: 'ТД «Восход»', repName: 'Тимур', amount: 14000, method: 'transfer', date: formatDateOffset(-2), hasSignature: false, note: 'Оплачено переводом на карту' },
+          { id: 3, debtId: null, supplierName: 'ТК «ДагДанон»', repName: 'Руслан', amount: 16200, method: 'cash', date: formatDateOffset(-3), hasSignature: true, note: 'Прошлая накладная закрыта полностью' },
         ],
       };
     }
@@ -678,14 +703,85 @@
       debt.paidAmount += pay;
       const payment = {
         id: state.nextPaymentId++,
+        debtId: debt.id,
         supplierName: debt.supplierName,
+        repName: debt.repName,
         amount: pay,
         method,
         date: formatDateOffset(0),
+        hasSignature: false,
         note: getRemaining(debt) === 0 ? 'Закрыто полностью' : 'Частичная оплата',
       };
       state.payments.unshift(payment);
       return { debt, payment, remaining: getRemaining(debt) };
+    }
+
+    function getDebtPhotos(debtId) {
+      const debt = state.debts.find((d) => d.id === Number(debtId));
+      if (!debt) return [];
+      const photos = [];
+      if (debt.hasPhoto) {
+        photos.push({ type: 'invoice', label: 'Накладная при приходе', date: debt.dueDate, amount: debt.totalAmount, rep: debt.repName || debt.supplierName });
+      }
+      for (const p of state.payments) {
+        if (p.debtId === Number(debtId) && p.hasSignature) {
+          photos.push({ type: 'signature', label: `Подпись торгового от ${formatDateRu(p.date)}`, date: p.date, amount: p.amount, rep: p.repName || p.supplierName });
+        }
+      }
+      return photos;
+    }
+
+    function importCsvText(csvText) {
+      const clean = String(csvText || '').replace(/^\uFEFF/, '');
+      const rawLines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (!rawLines.length) return { added: 0, skipped: 0 };
+      const sep = rawLines[0].includes(';') ? ';' : ',';
+      const parseRow = (line) => line.split(sep).map((c) => c.trim().replace(/^"|"$/g, '').replace(/""/g, '"'));
+      const firstCells = parseRow(rawLines[0]).map((c) => c.toLowerCase());
+      const hasHeader = firstCells.some((c) => c.includes('поставщик') || c.includes('сумма') || c.includes('остаток') || c.includes('дата'));
+      let supIdx = hasHeader ? firstCells.findIndex((c) => c.includes('поставщик')) : 0;
+      let amtIdx = hasHeader ? firstCells.findIndex((c) => c.includes('остаток') || c.includes('сумма')) : 1;
+      const dateIdx = hasHeader ? firstCells.findIndex((c) => c.includes('дата')) : 2;
+      const repIdx = hasHeader ? firstCells.findIndex((c) => c.includes('торгов')) : 3;
+      const methodIdx = hasHeader ? firstCells.findIndex((c) => c.includes('способ')) : 4;
+      const prioIdx = hasHeader ? firstCells.findIndex((c) => c.includes('приоритет')) : 5;
+      if (supIdx === -1) supIdx = 0;
+      if (amtIdx === -1) amtIdx = 1;
+
+      let added = 0, skipped = 0;
+      for (let i = hasHeader ? 1 : 0; i < rawLines.length; i++) {
+        const cells = parseRow(rawLines[i]);
+        const first = (cells[0] || '').toLowerCase();
+        if (first.includes('история выплат') || first === 'выплата' || first === 'закрыт') break;
+        const supplierName = cells[supIdx] || '';
+        const amount = Math.round(Number((cells[amtIdx] || '').replace(/\s+/g, '').replace(',', '.')));
+        if (!supplierName || !Number.isFinite(amount) || amount <= 0) { skipped++; continue; }
+        let dueDate = formatDateOffset(0);
+        const rawDate = dateIdx >= 0 ? (cells[dateIdx] || '') : '';
+        const ruM = rawDate.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+        const isoM = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (ruM) dueDate = `${ruM[3]}-${ruM[2]}-${ruM[1]}`;
+        else if (isoM) dueDate = rawDate;
+        const repName = repIdx >= 0 ? (cells[repIdx] || '') : '';
+        const methodRaw = methodIdx >= 0 ? (cells[methodIdx] || '').toLowerCase() : '';
+        const prioRaw = prioIdx >= 0 ? (cells[prioIdx] || '').toLowerCase() : '';
+        state.debts.push({
+          id: state.nextDebtId++,
+          supplierName,
+          category: 'Из Excel',
+          repName,
+          phone: '',
+          totalAmount: amount,
+          paidAmount: 0,
+          dueDate,
+          priority: prioRaw.includes('сроч') ? 'urgent' : 'normal',
+          canTransfer: methodRaw.includes('перевод'),
+          hasPhoto: false,
+          note: 'Загружено из Excel (CSV)',
+        });
+        added++;
+      }
+      return { added, skipped };
     }
 
     function downloadExcelCsv() {
@@ -841,6 +937,7 @@
       if (!d) return;
       const rem = getRemaining(d);
       const paidLine = d.paidAmount > 0 ? `Уже оплачено: ${formatMoney(d.paidAmount)} из ${formatMoney(d.totalAmount)}<br>` : '';
+      const photos = getDebtPhotos(d.id);
       const html =
         `🧾 <b>${escapeHtml(d.supplierName)}</b><br>` +
         `Категория: ${escapeHtml(d.category)}<br>` +
@@ -850,7 +947,7 @@
         paidLine +
         `<b>Остаток долга: ${formatMoney(rem)}</b>` +
         (d.note ? `<br>Комментарий: <i>${escapeHtml(d.note)}</i>` : '') +
-        (d.hasPhoto ? '<br>📎 Прикреплено фото накладной' : '');
+        (photos.length ? `<br>📎 Прикреплено фото: <b>${photos.length} шт.</b> (накладная/подпись)` : '');
 
       const rows = [];
       if (rem > 0) {
@@ -863,6 +960,9 @@
           { text: '📅 Перенести дату', data: `resched_menu:${d.id}` },
         ]);
         rows.push([{ text: '✉️ Текст торговому о дате', data: `msg_rep:${d.id}` }]);
+      }
+      if (photos.length) {
+        rows.push([{ text: `🖼 Посмотреть фото (${photos.length})`, data: `show_photos:${d.id}` }]);
       }
       rows.push([{ text: '⬅️ К списку на сегодня', data: 'back_today' }]);
       addBotMsg(html, rows);
@@ -966,9 +1066,10 @@
       const lines = ['📜 <b>Последние выплаты торговым:</b><br>'];
       for (const p of items) {
         const icon = p.method === 'transfer' ? '💳' : '💵';
+        const sigMark = p.hasSignature ? ' 📸 подпись' : '';
         lines.push(
           `${icon} <b>${formatDateRu(p.date)}</b> — ${escapeHtml(p.supplierName)}<br>` +
-          `&nbsp;&nbsp;<b>${formatMoney(p.amount)}</b> (${p.method === 'transfer' ? 'перевод' : 'наличные'})${p.note ? ` · <i>${escapeHtml(p.note)}</i>` : ''}`
+          `&nbsp;&nbsp;<b>${formatMoney(p.amount)}</b> (${p.method === 'transfer' ? 'перевод' : 'наличные'})${sigMark}${p.note ? ` · <i>${escapeHtml(p.note)}</i>` : ''}`
         );
       }
       addBotMsg(lines.join('<br>'));
@@ -1020,10 +1121,18 @@
       if (text === '👥 Все торговые') { session = null; showAllSuppliers(); return; }
       if (text === '📜 История выплат') { session = null; showHistory(); return; }
       if (text === '🌅 Утренний отчёт') { session = null; showMorningReport(); return; }
-      if (text === '📊 Выгрузить в Excel') {
+      if (text === '📊 Выгрузить в Excel' || text === '📊 Excel (выгрузка/загрузка)') {
         session = null;
-        downloadExcelCsv();
-        addBotMsg('📊 <b>Таблица скачана!</b> Файл <code>ogorod_dolgi.csv</code> открывается прямо в Excel.');
+        addBotMsg(
+          `📊 <b>Работа с Excel</b><br><br>` +
+          `• Можно выгрузить все долги и выплаты в таблицу.<br>` +
+          `• Или загрузить готовый файл <code>.csv</code> из вашего Excel — бот сам подтянет всех поставщиков.`,
+          [
+            [{ text: '📤 Выгрузить таблицу в Excel', data: 'excel_export' }],
+            [{ text: '📥 Загрузить свой файл Excel (.csv)', data: 'excel_import_file' }],
+            [{ text: '🧪 Загрузить тестовый Excel (демо)', data: 'excel_import_demo' }],
+          ]
+        );
         return;
       }
       if (text === '🔄 Сбросить демо') { resetDemo(false); return; }
@@ -1105,19 +1214,83 @@
         return;
       }
 
+      if (data === 'excel_export') {
+        downloadExcelCsv();
+        addBotMsg('📊 <b>Таблица скачана!</b> Файл <code>ogorod_dolgi.csv</code> открывается прямо в Excel.');
+        return;
+      }
+
+      if (data === 'excel_import_file') {
+        document.getElementById('csvFileInput').click();
+        return;
+      }
+
+      if (data === 'excel_import_demo') {
+        const sampleCsv =
+          'Поставщик;Сумма;Дата;Торговый;Способ;Приоритет\n' +
+          `ИП Хлеб Дербент;8450;${formatDateRu(formatDateOffset(0))};Магомед;Наличные;Срочный\n` +
+          `База Юг-Опт;13200;${formatDateRu(formatDateOffset(1))};Али;Перевод;Обычный\n`;
+        const res = importCsvText(sampleCsv);
+        addBotMsg(
+          `✅ <b>Таблица загружена из Excel!</b><br><br>` +
+          `• Добавлено записей: <b>${res.added}</b> (ИП Хлеб Дербент, База Юг-Опт)<br>` +
+          `Теперь они уже в общей очереди на оплату.`,
+          [[{ text: '📋 Открыть долги на сегодня', data: 'back_today' }]]
+        );
+        return;
+      }
+
+      if (data.startsWith('show_photos:')) {
+        const id = Number(data.split(':')[1]);
+        const photos = getDebtPhotos(id);
+        if (!photos.length) {
+          addBotMsg('Фотографий пока нет.');
+          return;
+        }
+        for (const ph of photos) {
+          addBotMsg(
+            `📎 <b>${escapeHtml(ph.label)}</b>` +
+            `<div class="photo-card">` +
+            `<div class="photo-card-head">📄 Фото документа (демо-превью)</div>` +
+            `Поставщик / торговый: <b>${escapeHtml(ph.rep)}</b><br>` +
+            `Сумма: <b>${formatMoney(ph.amount)}</b> · Дата: ${formatDateRu(ph.date)}` +
+            `<div class="sig-line">Подпись торгового: ✓ зафиксирована</div>` +
+            `</div>`
+          );
+        }
+        return;
+      }
+
+      if (data.startsWith('attach_sig:')) {
+        const paymentId = Number(data.split(':')[1]);
+        const payment = state.payments.find((p) => p.id === paymentId);
+        if (!payment) return;
+        payment.hasSignature = true;
+        addBotMsg(
+          `📸 <b>Фото подписи торгового сохранено!</b><br>` +
+          `Прикреплено к выплате <b>${escapeHtml(payment.supplierName)}</b> (${formatMoney(payment.amount)}).<br>` +
+          `Теперь его можно открыть из карточки долга в любой момент.`,
+          [[{ text: '📋 К долгам на сегодня', data: 'back_today' }]]
+        );
+        return;
+      }
+
       if (data.startsWith('payfull:')) {
         const [, idStr, method] = data.split(':');
         const debt = state.debts.find((x) => x.id === Number(idStr));
         if (!debt) return;
         const rem = getRemaining(debt);
         if (rem <= 0) { addBotMsg('Этот долг уже закрыт.'); return; }
-        recordPayment(debt.id, rem, method);
+        const res = recordPayment(debt.id, rem, method);
         addBotMsg(
           `✅ <b>Оплата записана!</b><br><br>` +
           `Поставщик: <b>${escapeHtml(debt.supplierName)}</b><br>` +
           `Сумма: <b>${formatMoney(rem)}</b> (${method === 'transfer' ? 'перевод' : 'наличные'})<br>` +
           `Долг полностью закрыт и добавлен в историю.`,
-          [[{ text: '📋 Вернуться к долгам', data: 'back_today' }]]
+          [
+            [{ text: '📸 Прикрепить фото подписи торгового', data: `attach_sig:${res.payment.id}` }],
+            [{ text: '📋 Вернуться к долгам', data: 'back_today' }],
+          ]
         );
         return;
       }
@@ -1147,7 +1320,10 @@
           `Поставщик: <b>${escapeHtml(res.debt.supplierName)}</b><br>` +
           `Выдано: <b>${formatMoney(res.payment.amount)}</b> (${method === 'transfer' ? 'перевод' : 'наличные'})<br>` +
           `Новый остаток: <b>${formatMoney(res.remaining)}</b>`,
-          [[{ text: '📋 К долгам на сегодня', data: 'back_today' }]]
+          [
+            [{ text: '📸 Прикрепить фото подписи торгового', data: `attach_sig:${res.payment.id}` }],
+            [{ text: '📋 К долгам на сегодня', data: 'back_today' }],
+          ]
         );
         return;
       }
@@ -1286,6 +1462,23 @@
     document.getElementById('resetTopBtn').addEventListener('click', () => {
       resetDemo(true);
       showToast('Демо сброшено');
+    });
+
+    document.getElementById('csvFileInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = importCsvText(String(reader.result || ''));
+        addBotMsg(
+          `✅ <b>Файл «${escapeHtml(file.name)}» загружен!</b><br><br>` +
+          `• Добавлено записей: <b>${res.added}</b>` +
+          (res.skipped ? `<br>• Пропущено строк: ${res.skipped}` : ''),
+          [[{ text: '📋 Открыть долги на сегодня', data: 'back_today' }]]
+        );
+      };
+      reader.readAsText(file, 'utf-8');
+      e.target.value = '';
     });
 
     // Первый запуск
